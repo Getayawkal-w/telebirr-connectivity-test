@@ -28,31 +28,27 @@ async function verifyTransaction() {
     });
 
     const result = await response.json();
-    const receipt = result.receipt;
 
-    console.log("LINKS_ET_RESULT=" + JSON.stringify({
+    console.log("VERIFICATION_RESULT=" + JSON.stringify({
       httpStatus: response.status,
       elapsedMs: Date.now() - started,
       ok: result.ok,
       provider: result.providerKey,
       cached: result.cached,
       error: result.error,
-      receipt: receipt ? {
-        source: receipt.source,
-        receiptNo: receipt.receiptNo,
-        transactionStatus: receipt.transactionStatus,
-        settledAmount: receipt.settledAmount,
-        paymentDate: receipt.paymentDate,
-        receiverAvailable: Boolean(receipt.creditedPartyName),
-        receiverAccountAvailable: Boolean(
-          receipt.creditedPartyAccountNo
-        ),
-      } : null,
       history: result.history,
     }));
 
+    console.log("FULL_RECEIPT_START");
+
+    console.log(
+      JSON.stringify(result.receipt, null, 2)
+    );
+
+    console.log("FULL_RECEIPT_END");
+
   } catch (error) {
-    console.log("LINKS_ET_ERROR=" + JSON.stringify({
+    console.log("VERIFICATION_ERROR=" + JSON.stringify({
       message: error.message,
       code: error.cause?.code || null,
     }));
@@ -67,7 +63,7 @@ http.createServer((req, res) => {
   });
 
   res.end(JSON.stringify({
-    service: "Telebirr Verification Test",
+    service: "Telebirr Verification Research",
     status: "running",
   }));
 }).listen(port, "0.0.0.0", () => {
