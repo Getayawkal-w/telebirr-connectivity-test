@@ -181,8 +181,9 @@ receiptProbeExec(
     console.log(stderr);
     console.log("RECEIPT_GATEWAY_PROBE_END");
   }
-)
-  async function testFabricToken() {
+);
+
+async function testFabricToken() {
   const appId = process.env.TELEBIRR_FABRIC_APP_ID;
   const appSecret = process.env.TELEBIRR_APP_SECRET;
 
@@ -226,5 +227,4 @@ receiptProbeExec(
     }));
   }
 }
-
 testFabricToken();
