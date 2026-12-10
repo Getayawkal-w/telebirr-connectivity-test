@@ -1,72 +1,129 @@
 
 const http = require("node:http");
+const dns = require("node:dns").promises;
+const net = require("node:net");
+const tls = require("node:tls");
 
-const API_URL = "https://links.et/api/verify";
-const API_KEY = process.env.LINKS_ET_API_KEY;
-const REFERENCE = "DL626VQ6TY";
+const HOST = "superapp.ethiomobilemoney.et";
+const PORT = 38443;
 
-async function verifyTransaction() {
-  if (!API_KEY) {
-    console.log("ERROR: Missing LINKS_ET_API_KEY");
-    return;
-  }
-
-  const started = Date.now();
-
+async function testDns() {
   try {
-    const response = await fetch(API_URL, {
-      method: "POST",
-      redirect: "error",
-      headers: {
-        "Content-Type": "application/json",
-        "x-api-key": API_KEY,
-      },
-      body: JSON.stringify({
-        reference: REFERENCE,
-      }),
-      signal: AbortSignal.timeout(60000),
+    const records = await dns.lookup(HOST, {
+      all: true
     });
 
-    const result = await response.json();
-
-    console.log("VERIFICATION_RESULT=" + JSON.stringify({
-      httpStatus: response.status,
-      elapsedMs: Date.now() - started,
-      ok: result.ok,
-      provider: result.providerKey,
-      cached: result.cached,
-      error: result.error,
-      history: result.history,
-    }));
-
-    console.log("FULL_RECEIPT_START");
-
-    console.log(
-      JSON.stringify(result.receipt, null, 2)
-    );
-
-    console.log("FULL_RECEIPT_END");
+    return { ok: true, records };
 
   } catch (error) {
-    console.log("VERIFICATION_ERROR=" + JSON.stringify({
-      message: error.message,
-      code: error.cause?.code || null,
-    }));
+    return {
+      ok: false,
+      code: error.code,
+      message: error.message
+    };
   }
+}
+
+function testConnection(useTls) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+
+    const options = {
+      host: HOST,
+      port: PORT,
+    };
+
+    const socket = useTls
+      ? tls.connect({
+          ...options,
+          servername: HOST,
+          rejectUnauthorized: true,
+        })
+      : net.connect(options);
+
+    let finished = false;
+
+    function finish(result) {
+      if (finished) return;
+      finished = true;
+      socket.destroy();
+
+      resolve({
+        ...result,
+        elapsedMs: Date.now() - started
+      });
+    }
+
+    socket.setTimeout(15000);
+
+    socket.once(
+      useTls ? "secureConnect" : "connect",
+      () => {
+        const result = {
+          ok: true,
+          remoteAddress: socket.remoteAddress,
+          remotePort: socket.remotePort,
+        };
+
+        if (useTls) {
+          const cert = socket.getPeerCertificate();
+
+          result.authorized = socket.authorized;
+          result.protocol = socket.getProtocol();
+          result.subject = cert.subject?.CN;
+          result.issuer = cert.issuer?.CN;
+          result.validTo = cert.valid_to;
+        }
+
+        finish(result);
+      }
+    );
+
+    socket.once("timeout", () => {
+      finish({
+        ok: false,
+        code: "TIMEOUT"
+      });
+    });
+
+    socket.once("error", (error) => {
+      finish({
+        ok: false,
+        code: error.code,
+        message: error.message
+      });
+    });
+  });
+}
+
+async function runProbe() {
+  const dnsResult = await testDns();
+  const tcpResult = await testConnection(false);
+  const tlsResult = await testConnection(true);
+
+  console.log(
+    "PRODUCTION_GATEWAY_RESULT=" +
+    JSON.stringify({
+      host: HOST,
+      port: PORT,
+      dnsResult,
+      tcpResult,
+      tlsResult
+    })
+  );
 }
 
 const port = Number(process.env.PORT || 10000);
 
 http.createServer((req, res) => {
   res.writeHead(200, {
-    "Content-Type": "application/json",
+    "Content-Type": "application/json"
   });
 
   res.end(JSON.stringify({
-    service: "Telebirr Verification Research",
-    status: "running",
+    status: "running"
   }));
 }).listen(port, "0.0.0.0", () => {
   console.log("Probe listening on " + port);
-  verifyTransaction();
+  runProbe();
 });
